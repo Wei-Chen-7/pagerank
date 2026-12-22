@@ -89,3 +89,16 @@ def test_negative_weight_raises():
 def test_from_edges_rejects_malformed_edge():
     with pytest.raises(ValueError):
         DiGraph.from_edges([("a", "b", 1.0, 2.0)])
+
+
+def test_adjacency_sparse_with_isolated_and_out_of_order_nodes():
+    g = DiGraph.from_edges([("c", "a", 2.0), ("a", "c"), ("c", "c", 0.5)], nodes=["z", "a"])
+    assert np.array_equal(g.adjacency_sparse().toarray(), g.adjacency_matrix())
+    assert DiGraph().adjacency_sparse().shape == (0, 0)
+
+
+@pytest.mark.parametrize("sparse", [False, True])
+def test_pagerank_warns_when_not_converged(sparse):
+    g = DiGraph.from_edges([("a", "b"), ("b", "a"), ("b", "c")])
+    with pytest.warns(RuntimeWarning, match="did not converge"):
+        g.pagerank(max_iter=2, sparse=sparse)

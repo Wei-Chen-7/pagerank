@@ -120,14 +120,19 @@ for node, score in g.rank():
 
 # Or work directly with an adjacency matrix.
 A = g.adjacency_matrix()
-scores = pagerank(A, damping=0.85)          # power iteration
-assert np.allclose(scores, pagerank_eig(A)) # matches the true eigenvector
-assert np.isclose(scores.sum(), 1.0)        # it's a probability distribution
+scores = pagerank(A, damping=0.85)  # power iteration
+assert np.allclose(scores, pagerank_eig(A))  # matches the true eigenvector
+assert np.isclose(scores.sum(), 1.0)  # it's a probability distribution
 ```
 
 Node `C` wins because everyone (A, B, D) links to it and it trades weight back
 and forth with `A`; `D` loses because nothing links to it, so it survives only on
 teleportation.
+
+If `max_iter` runs out before `tol` is reached (easy to hit with `damping` close
+to 1), `pagerank()` and `DiGraph.pagerank()` / `.rank()` emit a `RuntimeWarning`,
+and the command line prints it to stderr. `power_iteration()` and
+`pagerank_sparse()` report the same thing through the result's `converged` flag.
 
 ## Command line
 
@@ -290,7 +295,7 @@ weighted edges, a range of damping factors, and personalization.
 The suite also checks the sparse solver against the dense one, the spectral
 theory behind convergence (`|λ₂| ≤ d`, and the observed rate equals `|λ₂|`), the
 `DiGraph` container, the command-line interface, input validation, and the
-headline in-degree-vs-PageRank disagreement — 108 tests in all.
+headline in-degree-vs-PageRank disagreement — 140 tests in all.
 
 ## Development
 

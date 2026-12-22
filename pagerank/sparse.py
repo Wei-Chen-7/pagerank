@@ -48,6 +48,8 @@ def pagerank_sparse(
         raise ValueError("adjacency must be square")
     if a.nnz and a.data.min() < 0:
         raise ValueError("adjacency entries must be non-negative")
+    if not np.all(np.isfinite(a.data)):
+        raise ValueError("adjacency entries must be finite")
 
     n = a.shape[0]
     if n == 0:

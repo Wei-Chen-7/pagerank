@@ -2,6 +2,7 @@
 
 import numpy as np
 import pytest
+import scipy.sparse as sp
 
 from pagerank import core
 from pagerank.core import (
@@ -11,6 +12,7 @@ from pagerank.core import (
     pagerank_eig,
     power_iteration,
 )
+from pagerank.sparse import pagerank_sparse
 
 
 @pytest.fixture
@@ -175,3 +177,39 @@ def test_invalid_personalization_raises(simple_adjacency):
         pagerank(simple_adjacency, personalization=np.array([1.0, 2.0]))  # wrong length
     with pytest.raises(ValueError):
         pagerank(simple_adjacency, personalization=np.zeros(4))  # sums to zero
+
+
+@pytest.mark.parametrize("bad", [np.nan, np.inf])
+def test_non_finite_vectors_raise(simple_adjacency, bad):
+    vec = np.array([1.0, bad, 0.0, 0.0])
+    with pytest.raises(ValueError, match="personalization entries must be finite"):
+        pagerank(simple_adjacency, personalization=vec)
+    with pytest.raises(ValueError, match="x0 entries must be finite"):
+        power_iteration(simple_adjacency, x0=vec)
+
+
+def test_pagerank_warns_when_not_converged(simple_adjacency):
+    with pytest.warns(RuntimeWarning, match="did not converge") as record:
+        pagerank(simple_adjacency, max_iter=2)
+    assert record[0].filename == __file__  # points at the caller, not the library
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_all_solvers_match_direct_linear_solve(seed):
+    """Solve ``pi (I - d S) = (1 - d) v`` directly, sharing no code with the package."""
+    rng = np.random.default_rng(seed)
+    n = int(rng.integers(2, 25))
+    # Weighted, with self-loops and (at this density) plenty of dangling nodes.
+    a = (rng.random((n, n)) < 0.1) * rng.random((n, n))
+    v = rng.random(n) + 0.01  # deliberately not normalized
+    d = 0.9
+    s = np.array([row / row.sum() if row.any() else v / v.sum() for row in a])
+    expected = np.linalg.solve(np.eye(n) - d * s.T, (1 - d) * v / v.sum())
+
+    i, j = np.nonzero(a)  # every edge stored twice at half weight
+    halves = np.tile(a[i, j] / 2, 2)
+    duplicated = sp.coo_matrix((halves, (np.tile(i, 2), np.tile(j, 2))), shape=(n, n))
+
+    assert np.allclose(pagerank(a, d, v, tol=1e-13), expected, atol=1e-11)
+    assert np.allclose(pagerank_sparse(duplicated, d, v, tol=1e-13).scores, expected, atol=1e-11)
+    assert np.allclose(pagerank_eig(a, d, v), expected, atol=1e-11)

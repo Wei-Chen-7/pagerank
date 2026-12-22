@@ -63,3 +63,10 @@ def test_sparse_rejects_non_square():
     a = sp.csr_matrix(np.zeros((2, 3)))
     with pytest.raises(ValueError):
         pagerank_sparse(a)
+
+
+@pytest.mark.parametrize("bad", [np.nan, np.inf])
+def test_sparse_rejects_non_finite_entries(bad):
+    a = sp.csr_matrix(np.array([[0.0, bad], [1.0, 0.0]]))
+    with pytest.raises(ValueError, match="finite"):
+        pagerank_sparse(a)

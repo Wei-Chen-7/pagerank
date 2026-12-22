@@ -103,3 +103,32 @@ def test_main_reads_stdin(monkeypatch, capsys):
     assert code == 0
     payload = json.loads(capsys.readouterr().out)
     assert {row["node"] for row in payload} == {"X", "Y"}
+
+
+def test_main_warns_on_stderr_when_not_converged(edgelist_file, capsys):
+    assert main([edgelist_file, "--format", "json", "--max-iter", "2"]) == 0
+    captured = capsys.readouterr()
+    assert "warning: PageRank did not converge" in captured.err
+    assert len(json.loads(captured.out)) == 4  # stdout is still clean JSON
+
+    main([edgelist_file])
+    assert capsys.readouterr().err == ""
+
+
+def test_read_edgelist_ignores_bom_from_any_source():
+    assert read_edgelist(["\ufeffA B\n", "B A\n"]).nodes == ["A", "B"]
+    assert read_edgelist(["\ufeff# comment\n", "A B\n"]).nodes == ["A", "B"]
+
+
+def test_main_ignores_utf8_bom(tmp_path, capsys):
+    path = tmp_path / "bom.edgelist"
+    path.write_bytes(b"\xef\xbb\xbfA B\nB A\nC A\n")
+    assert main([str(path), "--format", "json"]) == 0
+    assert {row["node"] for row in json.loads(capsys.readouterr().out)} == {"A", "B", "C"}
+
+
+def test_main_rejects_nan_weight_sparse(tmp_path, capsys):
+    path = tmp_path / "nan.edgelist"
+    path.write_text("A B nan\nB A\n")
+    assert main([str(path), "--sparse"]) == 1
+    assert "finite" in capsys.readouterr().err

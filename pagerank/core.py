@@ -43,6 +43,7 @@ graphs.
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -107,10 +108,23 @@ def _teleport_vector(n: int, personalization) -> np.ndarray:
         raise ValueError(f"personalization must have shape ({n},)")
     if np.any(v < 0):
         raise ValueError("personalization entries must be non-negative")
+    if not np.all(np.isfinite(v)):
+        raise ValueError("personalization entries must be finite")
     total = v.sum()
     if total <= 0:
         raise ValueError("personalization must sum to a positive value")
     return v / total
+
+
+def _warn_if_not_converged(result: PageRankResult, tol: float, max_iter: int) -> None:
+    """Warn on behalf of callers that return bare scores and so drop ``converged``."""
+    if not result.converged:
+        warnings.warn(
+            f"PageRank did not converge to tol={tol:g} within max_iter={max_iter} iterations; "
+            "the scores are approximate (raise max_iter or lower damping)",
+            RuntimeWarning,
+            stacklevel=3,  # the caller of the public function
+        )
 
 
 def hyperlink_matrix(adjacency) -> tuple[np.ndarray, np.ndarray]:
@@ -119,7 +133,11 @@ def hyperlink_matrix(adjacency) -> tuple[np.ndarray, np.ndarray]:
     ``H[i, j] = A[i, j] / out_degree(i)``.  Rows of dangling nodes (zero
     out-degree) are left as all-zeros; the second return value flags them.
     """
-    a = _as_adjacency(adjacency)
+    return _hyperlink(_as_adjacency(adjacency))
+
+
+def _hyperlink(a: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """:func:`hyperlink_matrix` for an already validated adjacency matrix."""
     out_degree = a.sum(axis=1)
     dangling = out_degree == 0
     with np.errstate(invalid="ignore", divide="ignore"):
@@ -140,10 +158,9 @@ def google_matrix(adjacency, damping: float = 0.85, personalization=None) -> np.
     a = _as_adjacency(adjacency)
     n = a.shape[0]
     v = _teleport_vector(n, personalization)
-    h, dangling = hyperlink_matrix(a)
-    s = h.copy()
+    s, dangling = _hyperlink(a)
     s[dangling] = v  # dangling surfer teleports according to v
-    return damping * s + (1.0 - damping) * np.outer(np.ones(n), v)
+    return damping * s + (1.0 - damping) * v  # v broadcasts across rows, i.e. 1 v^T
 
 
 def power_iteration(
@@ -168,7 +185,7 @@ def power_iteration(
         return PageRankResult(np.zeros(0), 0, True, [])
 
     v = _teleport_vector(n, personalization)
-    h, dangling = hyperlink_matrix(a)
+    h, dangling = _hyperlink(a)
     h_t = h.T  # so that r @ H == h_t @ r
 
     if x0 is None:
@@ -177,6 +194,8 @@ def power_iteration(
         r = np.asarray(x0, dtype=float)
         if r.shape != (n,):
             raise ValueError(f"x0 must have shape ({n},)")
+        if not np.all(np.isfinite(r)):
+            raise ValueError("x0 entries must be finite")
         if r.sum() == 0:
             raise ValueError("x0 must not be the zero vector")
         r = r / r.sum()
@@ -206,14 +225,19 @@ def pagerank(
     tol: float = 1e-10,
     max_iter: int = 1000,
 ) -> np.ndarray:
-    """Convenience wrapper returning just the PageRank score vector."""
-    return power_iteration(
+    """Convenience wrapper returning just the PageRank score vector.
+
+    Emits a ``RuntimeWarning`` if ``max_iter`` is reached before ``tol``.
+    """
+    result = power_iteration(
         adjacency,
         damping=damping,
         personalization=personalization,
         tol=tol,
         max_iter=max_iter,
-    ).scores
+    )
+    _warn_if_not_converged(result, tol, max_iter)
+    return result.scores
 
 
 def pagerank_eig(adjacency, damping: float = 0.85, personalization=None) -> np.ndarray:

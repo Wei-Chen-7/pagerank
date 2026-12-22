@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import warnings
 from collections.abc import Iterable
 
 from .graph import DiGraph
@@ -32,6 +33,10 @@ def read_edgelist(lines: Iterable[str], delimiter: str | None = None) -> DiGraph
     """
     graph = DiGraph()
     for lineno, raw in enumerate(lines, start=1):
+        if lineno == 1:
+            # A leading BOM would become part of the first node's name and so
+            # split that node in two.
+            raw = raw.removeprefix("\ufeff")
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
@@ -143,16 +148,21 @@ def main(argv: list[str] | None = None) -> int:
                 graph = read_edgelist(handle, delimiter=args.delimiter)
 
         bias = _parse_bias(args.bias)
-        ranking = graph.rank(
-            damping=args.damping,
-            personalization=bias,
-            tol=args.tol,
-            max_iter=args.max_iter,
-            sparse=args.sparse,
-        )
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            ranking = graph.rank(
+                damping=args.damping,
+                personalization=bias,
+                tol=args.tol,
+                max_iter=args.max_iter,
+                sparse=args.sparse,
+            )
     except (OSError, ValueError, KeyError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+
+    for warning in caught:  # e.g. not converged; stderr keeps stdout parseable
+        print(f"warning: {warning.message}", file=sys.stderr)
 
     total = len(ranking)
     shown = ranking[: args.top] if args.top is not None else ranking

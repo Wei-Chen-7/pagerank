@@ -68,16 +68,18 @@ def scale_free_graph(
     """A directed scale-free graph via preferential attachment.
 
     Each new node points to ``edges_per_node`` existing nodes chosen with
-    probability proportional to their current in-degree ("rich get richer"),
-    which yields the heavy-tailed in-degree distribution seen on the real web --
-    a realistic stress test for the sparse solver.  Deterministic given ``seed``.
+    probability proportional to their current in-degree plus ``edges_per_node``
+    (so newcomers can be picked too; "rich get richer"), which yields the
+    heavy-tailed in-degree distribution seen on the real web -- a realistic
+    stress test for the sparse solver.  Deterministic given ``seed``.
     """
     if n_nodes < edges_per_node + 1:
         raise ValueError("n_nodes must exceed edges_per_node")
     rng = np.random.default_rng(seed)
 
     # `targets` is a multiset: each node id appears once per in-link it has
-    # received, so uniform sampling from it is preferential attachment.
+    # received (plus a head start of `edges_per_node` entries for each non-seed
+    # node), so uniform sampling from it is preferential attachment.
     seeds = list(range(edges_per_node + 1))
     targets: list[int] = []
     edges: list[tuple[int, int]] = []

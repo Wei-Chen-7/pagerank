@@ -9,11 +9,12 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Hashable, Iterable
+from itertools import chain
 
 import numpy as np
 import scipy.sparse as sp
 
-from .core import power_iteration
+from .core import _warn_if_not_converged, power_iteration
 from .sparse import pagerank_sparse
 
 __all__ = ["DiGraph"]
@@ -30,10 +31,11 @@ class DiGraph:
     # -- construction ----------------------------------------------------
     def add_node(self, node: Hashable) -> int:
         """Add ``node`` if new; return its integer index."""
-        if node not in self._index:
-            self._index[node] = len(self._nodes)
+        index = self._index.get(node)
+        if index is None:
+            index = self._index[node] = len(self._nodes)
             self._nodes.append(node)
-        return self._index[node]
+        return index
 
     def add_edge(self, source: Hashable, target: Hashable, weight: float = 1.0) -> None:
         """Add a directed edge ``source -> target`` (accumulating weight)."""
@@ -41,7 +43,8 @@ class DiGraph:
             raise ValueError("edge weight must be non-negative")
         i = self.add_node(source)
         j = self.add_node(target)
-        self._out[i][j] = self._out[i].get(j, 0.0) + float(weight)
+        targets = self._out[i]
+        targets[j] = targets.get(j, 0.0) + float(weight)
 
     @classmethod
     def from_edges(
@@ -106,13 +109,14 @@ class DiGraph:
 
     def adjacency_sparse(self) -> sp.csr_matrix:
         """Sparse (CSR) adjacency matrix in node-insertion order."""
-        rows, cols, data = [], [], []
-        for i, targets in self._out.items():
-            for j, w in targets.items():
-                rows.append(i)
-                cols.append(j)
-                data.append(w)
         n = self.number_of_nodes()
+        nnz = self.number_of_edges()
+        sources = np.fromiter(self._out, dtype=np.int64, count=len(self._out))
+        lengths = np.fromiter(map(len, self._out.values()), dtype=np.int64, count=len(self._out))
+        rows = np.repeat(sources, lengths)
+        cols = np.fromiter(chain.from_iterable(self._out.values()), dtype=np.int64, count=nnz)
+        weights = chain.from_iterable(targets.values() for targets in self._out.values())
+        data = np.fromiter(weights, dtype=float, count=nnz)
         return sp.csr_matrix((data, (rows, cols)), shape=(n, n), dtype=float)
 
     def _personalization_vector(self, personalization) -> np.ndarray | None:
@@ -137,7 +141,8 @@ class DiGraph:
 
         Set ``sparse=True`` to route through the SciPy-sparse solver, which is
         preferable for large graphs.  ``personalization`` is a ``{node: weight}``
-        mapping (unlisted nodes get weight 0).
+        mapping (unlisted nodes get weight 0).  Emits a ``RuntimeWarning`` if
+        ``max_iter`` is reached before ``tol``.
         """
         pvec = self._personalization_vector(personalization)
         if sparse:
@@ -156,6 +161,7 @@ class DiGraph:
                 tol=tol,
                 max_iter=max_iter,
             )
+        _warn_if_not_converged(result, tol, max_iter)
         return {self._nodes[i]: float(score) for i, score in enumerate(result.scores)}
 
     def rank(
