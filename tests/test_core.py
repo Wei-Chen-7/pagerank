@@ -1,5 +1,7 @@
 """Tests for the dense core: Google matrix and power iteration."""
 
+from itertools import pairwise
+
 import numpy as np
 import pytest
 import scipy.sparse as sp
@@ -69,7 +71,7 @@ def test_power_iteration_residuals_decrease(simple_adjacency):
     result = power_iteration(simple_adjacency, tol=1e-12)
     # Residuals should be monotonically shrinking for a contraction map.
     residuals = result.residuals
-    assert all(a >= b for a, b in zip(residuals, residuals[1:]))
+    assert all(a >= b for a, b in pairwise(residuals))
 
 
 def test_matches_eigenvector(simple_adjacency):

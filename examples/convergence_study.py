@@ -51,7 +51,7 @@ def main() -> None:
     ax_res, ax_rate, ax_iters, ax_rank = axes.flat
 
     # (top-left) residual curves.
-    for d, color in zip(dampings, colors):
+    for d, color in zip(dampings, colors, strict=True):
         result = power_iteration(adjacency, damping=d, tol=1e-13, max_iter=5000)
         ax_res.semilogy(
             range(1, result.iterations + 1),

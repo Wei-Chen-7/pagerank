@@ -100,7 +100,7 @@ python -m pip install -r requirements.txt
 python -m pip install -e .        # optional: install the package itself
 ```
 
-Requires Python ≥ 3.9. The core (`numpy`, `scipy`) is all that's needed to
+Requires Python ≥ 3.10. The core (`numpy`, `scipy`) is all that's needed to
 compute PageRank; `matplotlib` and `networkx` are only for the `examples/`
 figures.
 

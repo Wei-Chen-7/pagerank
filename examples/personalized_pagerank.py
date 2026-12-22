@@ -33,7 +33,7 @@ def main() -> None:
     x = np.arange(len(nodes))
     width = 0.26
     fig, ax = plt.subplots(figsize=(10, 5.5))
-    for offset, (label, scores, color) in zip((-1, 0, 1), series):
+    for offset, (label, scores, color) in zip((-1, 0, 1), series, strict=True):
         ax.bar(
             x + offset * width,
             [scores[n] for n in nodes],

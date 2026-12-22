@@ -77,7 +77,7 @@ def test_main_sparse_matches_dense(edgelist_file, capsys):
     dense = json.loads(capsys.readouterr().out)
     main([edgelist_file, "--format", "json", "--sparse"])
     sparse = json.loads(capsys.readouterr().out)
-    for d, s in zip(dense, sparse):
+    for d, s in zip(dense, sparse, strict=True):
         assert d["node"] == s["node"]
         assert d["score"] == pytest.approx(s["score"], abs=1e-9)
 
